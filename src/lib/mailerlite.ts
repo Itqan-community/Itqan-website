@@ -11,6 +11,7 @@ import {
   extractHiddenPreheader,
   newsletterPreviewHtmlUrl,
 } from "@/lib/newsletter-preheader";
+import { findCampaignForIssue } from "@/lib/newsletter-issue-number";
 
 const MAILERLITE_API_BASE = "https://connect.mailerlite.com/api";
 
@@ -279,4 +280,26 @@ export function getBareedNewsletterReadUrl(campaign: MailerLiteCampaign): string
   }
 
   return `https://bareed.itqan.dev/campaigns/${campaign.id}`;
+}
+
+const MAX_ISSUE_LOOKUP_PAGES = 20;
+
+/** Public bareed URL for issue N (by campaign name), or null if not sent / not found. */
+export async function findNewsletterIssueReadUrl(
+  issue: number
+): Promise<string | null> {
+  const campaigns: MailerLiteCampaign[] = [];
+  let page = 1;
+  let lastPage = 1;
+
+  do {
+    const response = await getNewsletterArchive(page, 100);
+    campaigns.push(...(response.data ?? []));
+    lastPage = response.meta?.last_page ?? page;
+    page += 1;
+  } while (page <= lastPage && page <= MAX_ISSUE_LOOKUP_PAGES);
+
+  const visible = filterNewsletterArchiveForDisplay(campaigns);
+  const campaign = findCampaignForIssue(visible, issue);
+  return campaign ? getBareedNewsletterReadUrl(campaign) : null;
 }
